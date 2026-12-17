@@ -159,12 +159,12 @@ const books = [
 function showBooks() {
   let h = '<h3 style="color:#ffe45e;margin-top:10px">OLD TESTAMENT</h3><div class="bookGrid">';
   books.slice(0, 39).forEach((b, i) => {
-    h += `<button class="bookBtn" onclick="showChapters(\( {i})"> \){b[0]}<br><small>${b[1]} chapters</small></button>`;
+    h += `<button class="bookBtn" onclick="showChapters(${i})">${b[0]}<br><small>${b[1]} chapters</small></button>`;
   });
   h += '</div><h3 style="color:#ffe45e">NEW TESTAMENT</h3><div class="bookGrid">';
   books.slice(39).forEach((b, j) => {
-    let i = j + 39;
-    h += `<button class="bookBtn" onclick="showChapters(\( {i})"> \){b[0]}<br><small>${b[1]} chapters</small></button>`;
+    const i = j + 39;
+    h += `<button class="bookBtn" onclick="showChapters(${i})">${b[0]}<br><small>${b[1]} chapters</small></button>`;
   });
   $('bibleContent').innerHTML = h + '</div>';
 }
@@ -176,7 +176,7 @@ function showChapters(i) {
            <h3 style="color:#3dff73">${book}</h3>
            <div class="chapGrid">`;
   for (let c = 1; c <= total; c++) {
-    h += `<button class="chapBtn" onclick="loadChapter(\( {i}, \){c})">${c}</button>`;
+    h += `<button class="chapBtn" onclick="loadChapter(${i}, ${c})">${c}</button>`;
   }
   $('bibleContent').innerHTML = h + '</div>';
   window.scrollTo(0, 0);
@@ -191,7 +191,7 @@ async function loadChapter(i, chap) {
   $('bibleContent').innerHTML = head + '<p>Loading verses... Internet must be ON</p>';
 
   try {
-    const r = await fetch(`https://api.getbible.net/v2/kjv/\( {bookNo}/ \){chap}.json`);
+    const r = await fetch(`https://api.getbible.net/v2/kjv/${bookNo}/${chap}.json`);
     if (!r.ok) throw new Error('failed');
     const d = await r.json();
     let h = head;
@@ -199,7 +199,7 @@ async function loadChapter(i, chap) {
       h += `<div class="verse"><b>${v.verse}</b> ${v.text}</div>`;
     });
     if (chap < total) {
-      h += `<button class="back" onclick="loadChapter(\( {i}, \){chap + 1})">Next Chapter ${chap + 1} <span class="arrow">›</span></button>`;
+      h += `<button class="back" onclick="loadChapter(${i}, ${chap + 1})">Next Chapter ${chap + 1} <span class="arrow">›</span></button>`;
     }
     $('bibleContent').innerHTML = h;
   } catch (e) {
@@ -225,13 +225,13 @@ setInterval(updateDayOfYear, 60000);
 const todayKey = new Date().toDateString();
 $('date').textContent = todayKey;
 
-let day = new Date().getDay();
+const day = new Date().getDay();
 let special = '💪 Normal Day of Shalam - Work and make complete';
 if (day === 3) special = '🙏 TODAY: Prayer of the Righteous';
 if (day === 6) special = '🎵 TODAY: Evening of Praise & Worship (my songs)';
 if (day === 0) special = '🔥 TODAY: Fasting Sunday';
 
-\( ('todayCard').innerHTML = `<small>TODAY'S ASSIGNMENT</small><br><b> \){special}</b><br><small>Offline 6:30pm - 6:30am</small>`;
+$('todayCard').innerHTML = `<small>TODAY'S ASSIGNMENT</small><br><b>${special}</b><br><small>Offline 6:30pm - 6:30am</small>`;
 
 // ========== GOALS / CHECKLIST ==========
 const data = {
@@ -272,7 +272,7 @@ function render(id, list) {
     const checked = localStorage.getItem(key) === '1';
     $(id).innerHTML += `
       <label class="${checked ? 'done' : ''}">
-        <input type="checkbox" \( {checked ? 'checked' : ''} onchange="save(' \){key}', this)">
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="save('${key}', this)">
         <span>${txt}</span>
       </label>`;
   });
@@ -287,7 +287,7 @@ function save(k, el) {
 function update() {
   const all = document.querySelectorAll('#menuPage input');
   const done = [...all].filter(x => x.checked).length;
-  const pct = Math.round(done / all.length * 100);
+  const pct = all.length ? Math.round(done / all.length * 100) : 0;
   $('pct').textContent = pct + '%';
   $('scoreText').textContent = pct === 100
     ? '✅ SHALAM COMPLETE TODAY!'
