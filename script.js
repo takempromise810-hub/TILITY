@@ -1,136 +1,85 @@
-// ========== REAL BIOMETRIC FINGERPRINT (WEBAUTHN) ==========
-const CRED_ID_KEY = 'shalam_biometric_cred_id';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
+import { getAnalytics, isSupported } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-analytics.js';
+import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  getDoc
+} from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
 
-function bufToBase64url(buffer) {
-  const bytes = new Uint8Array(buffer);
-  let str = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    str += String.fromCharCode(bytes[i]);
+const firebaseConfig = {
+  apiKey: "AIzaSyCVxm9uTyUcTDJB6bSutTYmJokhKIsjnlw",
+  authDomain: "tility-of-shalam.firebaseapp.com",
+  projectId: "tility-of-shalam",
+  storageBucket: "tility-of-shalam.firebasestorage.app",
+  messagingSenderId: "442631291884",
+  appId: "1:442631291884:web:dc103658959728bdcb36c9",
+  measurementId: "G-XY6HLH9W1D"
+};
+
+export const app = initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+export const analyticsPromise = isSupported()
+  .then(ok => (ok ? getAnalytics(app) : null))
+  .catch(() => null);
+
+const toB64Url = buf =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+const fromB64Url = str => {
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const bin = atob((str + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+};
+
+export async function enrollOrVerifySensor(uid, label = 'Shalam Champion') {
+  if (!window.PublicKeyCredential || window.isSecureContext === false) {
+    throw new Error('HTTPS or localhost is required for sensor biometrics.');
   }
-  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
+  const ref = doc(db, 'users', uid, 'security', 'passkey');
+  const snap = await getDoc(ref);
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
 
-function base64urlToBuf(base64url) {
-  const pad = '='.repeat((4 - (base64url.length % 4)) % 4);
-  const base64 = (base64url + pad).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) {
-    out[i] = raw.charCodeAt(i);
+  if (!snap.exists()) {
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'TILITY OF SHALAM', id: location.hostname },
+        user: {
+          id: new TextEncoder().encode(uid),
+          name: `${uid}@shalam.local`,
+          displayName: label
+        },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required'
+        },
+        timeout: 60000
+      }
+    });
+    const credId = toB64Url(cred.rawId);
+    await setDoc(ref, { credId, enrolledAt: Date.now() }, { merge: true });
+    return { mode: 'enrolled', credId };
   }
-  return out.buffer;
-}
 
-function randomChallenge(len = 32) {
-  const arr = new Uint8Array(len);
-  crypto.getRandomValues(arr);
-  return arr;
-}
-
-function setScanUI(active, text) {
-  $('finger').classList.toggle('on', active);
-  $('ring').classList.toggle('on', active);
-  $('line').classList.toggle('on', active);
-  $('bar').style.width = active ? '100%' : '0%';
-  $('status').textContent = text;
-}
-
-function unlockApp() {
-  $('status').textContent = '✅ Verified. Welcome back, Champion of Shalam';
-  if (navigator.vibrate) navigator.vibrate([100, 50, 100]);
-  setTimeout(() => {
-    $('login').style.display = 'none';
-    $('home').style.display = 'block';
-    $('blof').style.display = 'flex';
-    dimBlof();
-  }, 700);
-}
-
-async function enrollFingerprint() {
-  setScanUI(true, 'First-time setup: scan your fingerprint on sensor...');
-  if (navigator.vibrate) navigator.vibrate(50);
-
-  const userId = new TextEncoder().encode('takem-promise-delight-ekonja');
-
-  const credential = await navigator.credentials.create({
-    publicKey: {
-      challenge: randomChallenge(),
-      rp: {
-        name: 'TILITY OF SHALAM',
-        id: window.location.hostname
-      },
-      user: {
-        id: userId,
-        name: 'champion@shalam.local',
-        displayName: 'Takem Promise Delight Ekonja'
-      },
-      pubKeyCredParams: [
-        { type: 'public-key', alg: -7 },   // ES256
-        { type: 'public-key', alg: -257 }  // RS256
-      ],
-      authenticatorSelection: {
-        authenticatorAttachment: 'platform',
-        userVerification: 'required',
-        residentKey: 'preferred'
-      },
-      timeout: 60000,
-      attestation: 'none'
-    }
-  });
-
-  if (!credential) throw new Error('No credential created');
-  localStorage.setItem(CRED_ID_KEY, bufToBase64url(credential.rawId));
-  setScanUI(false, '✅ Fingerprint saved! Scan again to enter.');
-}
-
-async function verifyFingerprint(savedCredId) {
-  setScanUI(true, 'Touch your sensor to verify your fingerprint...');
-  if (navigator.vibrate) navigator.vibrate(50);
-
+  const { credId } = snap.data();
   const assertion = await navigator.credentials.get({
     publicKey: {
-      challenge: randomChallenge(),
-      rpId: window.location.hostname,
-      allowCredentials: [{
-        type: 'public-key',
-        id: base64urlToBuf(savedCredId),
-        transports: ['internal']
-      }],
+      challenge,
+      rpId: location.hostname,
+      allowCredentials: [{ type: 'public-key', id: fromB64Url(credId), transports: ['internal'] }],
       userVerification: 'required',
       timeout: 60000
     }
   });
-
-  if (!assertion) throw new Error('Verification failed');
-  unlockApp();
+  return { mode: 'verified', credId: toB64Url(assertion.rawId) };
 }
 
-let authBusy = false;
-
-async function handleBiometricLogin(e) {
-  if (e) e.preventDefault();
-  if (authBusy) return;
-  authBusy = true;
-
-  try {
-    if (!window.PublicKeyCredential || !navigator.credentials) {
-      setScanUI(false, '❌ Biometrics not supported in this browser/context. Use HTTPS or an app wrapper.');
-      return;
-    }
-
-    const savedCredId = localStorage.getItem(CRED_ID_KEY);
-    if (!savedCredId) {
-      await enrollFingerprint();
-    } else {
-      await verifyFingerprint(savedCredId);
-    }
-  } catch (err) {
-    // Locked out / rejected / canceled / non-matching biometric
-    setScanUI(false, '🔒 Access locked: fingerprint did not match or was canceled. Try again.');
-    if (navigator.vibrate) navigator.vibrate([200, 80, 200]);
-  } finally {
-    authBusy = false;
-  }
+export function watchAuth(cb) {
+  return onAuthStateChanged(auth, cb);
 }
-
-$('btn').addEventListener('click', handleBiometricLogin);
